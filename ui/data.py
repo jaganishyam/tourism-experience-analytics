@@ -18,14 +18,53 @@ REQUIRED = [C.MASTER_CSV, C.ATTRACTIONS_CSV, C.USER_PROFILES_CSV, C.METRICS_JSON
             C.CLASSIFIER_PATH, C.ENCODER_PATH]
 
 
+def _missing():
+    return [p.relative_to(C.ROOT).as_posix() for p in REQUIRED if not p.exists()]
+
+
+def _raw_files_present() -> bool:
+    try:
+        from src.data_prep import find_raw_files
+        find_raw_files(C.RAW_DIR)
+        return True
+    except Exception:
+        return False
+
+
+@st.cache_resource(show_spinner=False)
+def _build_outputs() -> bool:
+    """Runs the full pipeline once per server start when only the raw files are deployed.
+    cache_resource makes concurrent visitors wait for the same single run."""
+    import run_pipeline
+    run_pipeline.main(C.RAW_DIR)
+    return True
+
+
 def require_outputs():
-    """Friendly stop if the pipeline has not been run yet."""
-    missing = [p.relative_to(C.ROOT).as_posix() for p in REQUIRED if not p.exists()]
-    if missing:
-        st.warning("The processed data and trained models are not here yet. Put the nine dataset files in "
-                   "`data/raw/` and run `python run_pipeline.py`, then reload this page.")
-        st.caption("Missing: " + ", ".join(missing))
-        st.stop()
+    """Make sure the processed data and models exist; build them from data/raw/ if needed."""
+    if not _missing():
+        return
+    if _raw_files_present():
+        with st.status("First start: cleaning the data and training the models (about 2–3 minutes, only once) ...",
+                       expanded=True) as status:
+            st.write("Cleaning and joining the nine tables, training the regression, classification and "
+                     "recommendation models, and segmenting travellers.")
+            try:
+                _build_outputs()
+            except Exception as e:
+                _build_outputs.clear()
+                status.update(label="Building the data and models failed", state="error")
+                st.error(f"The pipeline stopped with this error: {e}")
+                st.stop()
+            status.update(label="Data and models are ready", state="complete", expanded=False)
+        st.cache_data.clear()
+        if not _missing():
+            st.rerun()
+    st.warning("The processed data and trained models are not here yet, and the nine dataset files were not found "
+               "in `data/raw/`. Add them there, or run `python run_pipeline.py` locally and upload the "
+               "`data/processed/`, `models/` and `reports/` folders.")
+    st.caption("Missing: " + ", ".join(_missing()))
+    st.stop()
 
 
 @st.cache_data(show_spinner=False)
