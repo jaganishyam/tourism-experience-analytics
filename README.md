@@ -26,15 +26,6 @@ traveller behaviour. This project analyses user preferences, travel patterns and
 | Customer segmentation | Visit-mode classifier and K-Means traveller segments with a promotion idea for each |
 | Customer retention | Post-visit recommendations and loyalty ideas for repeat-traveller segments |
 
-## Results
-
-<!-- RESULTS:START -->
-*Run `python run_pipeline.py` to fill this section with the results of your run.*
-<!-- RESULTS:END -->
-
-The full write-up (approach, cleaning log, findings, statistical tests, model comparison, segments and limitations)
-is in [`reports/Project_Report.md`](reports/Project_Report.md).
-
 ## Dataset
 
 Nine related tables: **Transaction** (visits, ratings, visit mode), **User** (traveller location), **City**,
