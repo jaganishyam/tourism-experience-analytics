@@ -9,6 +9,7 @@ validation score and every model is then reported on an untouched test split.
 """
 from __future__ import annotations
 
+import gc
 import time
 
 import joblib
@@ -75,8 +76,8 @@ def regression_models():
         "Linear Regression": Pipeline([("pre", pre), ("model", LinearRegression())]),
         "Ridge Regression": Pipeline([("pre", _linear_pre(REGRESSOR_FEATURES, LINEAR_CATEGORICAL_REG)),
                                       ("model", Ridge(alpha=3.0))]),
-        "Random Forest": RandomForestRegressor(n_estimators=150, max_depth=16, min_samples_leaf=8,
-                                               n_jobs=-1, random_state=RS),
+        "Random Forest": RandomForestRegressor(n_estimators=120, max_depth=16, min_samples_leaf=8, max_samples=0.6,
+                                               n_jobs=2, random_state=RS),
         "LightGBM": LGBMRegressor(n_estimators=500, learning_rate=0.04, num_leaves=31, min_child_samples=40,
                                   subsample=0.8, subsample_freq=1, colsample_bytree=0.8, verbose=-1, random_state=RS),
         "XGBoost": XGBRegressor(n_estimators=500, learning_rate=0.04, max_depth=6, min_child_weight=5,
@@ -101,11 +102,17 @@ def train_regression(train_x, val_x, test_x):
         row.update({f"Val_{k}": round(v, 4) for k, v in _reg_scores(val_x.Rating, pv).items()})
         row.update({f"Test_{k}": round(v, 4) for k, v in _reg_scores(test_x.Rating, pt).items()})
         results.append(row)
-        fitted[name] = model
+        if not name.startswith("Baseline"):
+            fitted[name] = model
+            keep = sorted(fitted, key=lambda n: next(r["Val_RMSE"] for r in results if r["Model"] == n))[:2]
+            fitted = {n: fitted[n] for n in keep}   # hold at most two models in memory
+            gc.collect()
         print(f"  [regression] {name:<24} val RMSE {row['Val_RMSE']:.4f}  test R2 {row['Test_R2']:.4f}")
     table = pd.DataFrame(results)
-    ranked = table[~table.Model.str.startswith("Baseline")].sort_values("Val_RMSE")
-    return table, fitted, list(ranked.Model)
+    ranked = list(table[~table.Model.str.startswith("Baseline")].sort_values("Val_RMSE").Model)
+    fitted = {n: fitted[n] for n in ranked[:2]}   # keep memory low: only the two best stay loaded
+    gc.collect()
+    return table, fitted, ranked[:2]
 
 
 # --------------------------------------------------------------------------------------
@@ -117,8 +124,8 @@ def classification_models():
         "Logistic Regression": Pipeline([("pre", _linear_pre(CLASSIFIER_FEATURES, LINEAR_CATEGORICAL)),
                                          ("model", LogisticRegression(max_iter=2000, C=1.0))]),
         "Decision Tree": DecisionTreeClassifier(max_depth=12, min_samples_leaf=20, random_state=RS),
-        "Random Forest": RandomForestClassifier(n_estimators=150, max_depth=18, min_samples_leaf=5,
-                                                n_jobs=-1, random_state=RS),
+        "Random Forest": RandomForestClassifier(n_estimators=120, max_depth=18, min_samples_leaf=5, max_samples=0.6,
+                                                n_jobs=2, random_state=RS),
         "LightGBM": LGBMClassifier(n_estimators=400, learning_rate=0.05, num_leaves=31, min_child_samples=30,
                                    subsample=0.8, subsample_freq=1, colsample_bytree=0.8, verbose=-1, random_state=RS),
         "XGBoost": XGBClassifier(n_estimators=400, learning_rate=0.05, max_depth=6, min_child_weight=3,
@@ -151,11 +158,17 @@ def train_classification(train_x, val_x, test_x):
         row.update({f"Val_{k}": round(v, 4) for k, v in _clf_scores(yva, pv).items()})
         row.update({f"Test_{k}": round(v, 4) for k, v in _clf_scores(yte, pt).items()})
         results.append(row)
-        fitted[name] = model
+        if not name.startswith("Baseline"):
+            fitted[name] = model
+            keep = sorted(fitted, key=lambda n: -next(r["Val_F1_w"] for r in results if r["Model"] == n))[:2]
+            fitted = {n: fitted[n] for n in keep}
+            gc.collect()
         print(f"  [classification] {name:<26} val F1w {row['Val_F1_w']:.4f}  test acc {row['Test_Accuracy']:.4f}")
     table = pd.DataFrame(results)
-    ranked = table[~table.Model.str.startswith("Baseline")].sort_values("Val_F1_w", ascending=False)
-    return table, fitted, list(ranked.Model), (ytr, yva, yte)
+    ranked = list(table[~table.Model.str.startswith("Baseline")].sort_values("Val_F1_w", ascending=False).Model)
+    fitted = {n: fitted[n] for n in ranked[:2]}
+    gc.collect()
+    return table, fitted, ranked[:2], (ytr, yva, yte)
 
 
 # --------------------------------------------------------------------------------------
