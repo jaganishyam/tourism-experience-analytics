@@ -51,7 +51,7 @@ def run(profiles: pd.DataFrame, k_range=range(3, 9)) -> tuple[pd.DataFrame, dict
     scaler = StandardScaler().fit(X)
     Xs = scaler.transform(X)
     rng = np.random.default_rng(C.RANDOM_STATE)
-    sample = rng.choice(len(Xs), min(6000, len(Xs)), replace=False)
+    sample = rng.choice(len(Xs), min(3000, len(Xs)), replace=False)  # 3k keeps the distance matrix small
 
     scores, inertia = {}, {}
     for k in k_range:
